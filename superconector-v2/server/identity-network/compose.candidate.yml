@@ -1,0 +1,43 @@
+# Isolated candidate only. Never merge into live Compose without review.
+name: super-v2-identity-compose-probe
+services:
+  proxy:
+    image: ${IDENTITY_NGINX_IMAGE:?local image required}
+    pull_policy: never
+    network_mode: host
+    labels:
+      traefik.enable: "false"
+    volumes:
+      - ./nginx.candidate.conf:/etc/nginx/conf.d/default.conf:ro
+  traefik:
+    image: ${IDENTITY_TRAEFIK_IMAGE:?local image required}
+    pull_policy: never
+    labels:
+      traefik.enable: "false"
+    command:
+      - --entrypoints.probe.address=:8080
+      - --providers.file.filename=/probe.yml
+      - --providers.file.watch=false
+      - --global.checknewversion=false
+    volumes:
+      - ./traefik.candidate.yml:/probe.yml:ro
+    networks:
+      identity:
+        ipv4_address: 10.253.242.2
+  client:
+    image: ${IDENTITY_NGINX_IMAGE:?local image required}
+    pull_policy: never
+    profiles: [probe]
+    labels:
+      traefik.enable: "false"
+    entrypoint: ["sh"]
+    networks:
+      identity:
+        ipv4_address: 10.253.242.4
+networks:
+  identity:
+    internal: true
+    ipam:
+      config:
+        - subnet: 10.253.242.0/28
+          gateway: 10.253.242.1
