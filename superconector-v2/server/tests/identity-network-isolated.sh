@@ -18,7 +18,7 @@ import ipaddress, json, subprocess, sys
 candidate=ipaddress.ip_network(sys.argv[1])
 ids=subprocess.check_output(["docker","network","ls","-q"],text=True).split()
 nets=json.loads(subprocess.check_output(["docker","network","inspect",*ids]))
-ranges=[c["Subnet"] for n in nets for c in n.get("IPAM",{}).get("Config",[]) if c.get("Subnet")]
+ranges=[c["Subnet"] for n in nets for c in ((n.get("IPAM") or {}).get("Config") or []) if c.get("Subnet")]
 routes=json.loads(subprocess.check_output(["ip","-j","-4","route","show","table","all"]))
 ranges.extend(r["dst"] for r in routes if r.get("dst") not in (None,"default"))
 for s in ranges:
