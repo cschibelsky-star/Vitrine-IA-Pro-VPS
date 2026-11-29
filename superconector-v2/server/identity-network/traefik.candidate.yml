@@ -1,0 +1,11 @@
+http:
+  routers:
+    identity-test:
+      rule: "PathPrefix(`/`)"
+      entryPoints: [probe]
+      service: identity-test
+  services:
+    identity-test:
+      loadBalancer:
+        servers:
+          - url: "http://10.253.242.1:18883"
