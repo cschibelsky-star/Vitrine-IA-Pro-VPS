@@ -31,7 +31,19 @@ cleanup(){
   if [ "$made" = 1 ]; then docker network rm "$net" >/dev/null || true; fi
   rm -rf "$tmp"
 }
-trap cleanup EXIT
+finish(){
+  local rc=$?
+  if [ "$rc" -ne 0 ]; then
+    echo "=== ISOLATED FAILURE DIAGNOSTICS ==="
+    docker ps -a --filter label=vitrine.probe=identity-route --format '{{.Names}} | {{.Status}}' || true
+    for service in "$tr" "$ng"; do
+      echo "--- $service ---"
+      docker logs --tail 35 "$service" 2>&1 || true
+    done
+  fi
+  cleanup
+}
+trap finish EXIT
 cat >"$tmp/default.conf" <<'EOF'
 server {
   listen 8080;
@@ -62,15 +74,18 @@ made=1
 docker run -d --pull never --name "$ng" --label vitrine.probe=identity-route --label traefik.enable=false --network "$net" --ip 10.253.242.3 -v "$tmp/default.conf:/etc/nginx/conf.d/default.conf:ro" "$ngimage" >/dev/null
 docker exec "$ng" nginx -t
 start_traefik(){
-  docker run -d --pull never --name "$tr" --label vitrine.probe=identity-route --label traefik.enable=false --network "$net" --ip 10.253.242.2 -v "$tmp/dynamic.yml:/probe.yml:ro" "$image" --entrypoints.probe.address=:8080 --providers.file.filename=/probe.yml --providers.docker=false >/dev/null
+  docker run -d --pull never --name "$tr" --label vitrine.probe=identity-route --label traefik.enable=false --network "$net" --ip 10.253.242.2 -v "$tmp/dynamic.yml:/probe.yml:ro" "$image" --entrypoints.probe.address=:8080 --providers.file.filename=/probe.yml --log.level=DEBUG >/dev/null
 }
 probe(){
   local url=$1 expected=$2 output
   output=$(docker run --rm --pull never --name "$cl" --label vitrine.probe=identity-route --label traefik.enable=false --network "$net" --ip 10.253.242.4 --entrypoint sh "$ngimage" -c 'wget -S -O /dev/null -T 3 "$1" 2>&1 || true' sh "$url")
-  printf '%s\n' "$output" | grep -Eq "HTTP/[0-9.]+ ${expected}([[:space:]]|$)"
+  if printf '%s\n' "$output" | grep -Eq "HTTP/[0-9.]+ ${expected}([[:space:]]|$)"; then return 0; fi
+  printf 'Probe %s expected %s: %s\n' "$url" "$expected" "$output" >&2
+  return 1
 }
 check_route(){
   for i in $(seq 1 15); do
+    if [ "$(docker inspect -f '{{.State.Running}}' "$tr" 2>/dev/null || true)" != true ]; then echo "FAIL: Traefik stopped"; return 1; fi
     if probe http://10.253.242.2:8080/ 200; then echo "PASS: Traefik -> Nginx HTTP 200"; return 0; fi
     sleep 1
   done
