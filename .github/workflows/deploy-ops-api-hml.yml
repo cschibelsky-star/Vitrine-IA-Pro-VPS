@@ -34,11 +34,21 @@ jobs:
           clean: true
       - name: Validate source
         shell: bash
+        env:
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
         run: |
           set -euo pipefail
           SHA="$(git rev-parse HEAD)"
-          EXPECTED="${{ inputs.expected_sha }}"
-          if [ -n "$EXPECTED" ] && [ "$SHA" != "$EXPECTED" ]; then exit 13; fi
+          if [[ -n "$EXPECTED_SHA" ]]; then
+            if [[ ! "$EXPECTED_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+              echo "Expected SHA must be a full lowercase Git commit hash." >&2
+              exit 13
+            fi
+            if [[ "$SHA" != "$EXPECTED_SHA" ]]; then
+              echo "Checked-out revision does not match the expected SHA." >&2
+              exit 13
+            fi
+          fi
           test -f "$COMPOSE_FILE"
           echo "DEPLOY_SHA=$SHA" >> "$GITHUB_ENV"
       - name: Capture known-good image
