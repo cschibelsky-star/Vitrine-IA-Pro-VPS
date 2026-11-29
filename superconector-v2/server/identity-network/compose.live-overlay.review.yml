@@ -1,0 +1,16 @@
+# Review-only overlay. DO NOT run 'up' without separate explicit approval.
+services:
+  traefik:
+    networks:
+      app_network: {}
+      identity_private:
+        ipv4_address: 10.253.242.2
+networks:
+  identity_private:
+    name: super-v2-identity-private
+    driver: bridge
+    internal: true
+    ipam:
+      config:
+        - subnet: 10.253.242.0/28
+          gateway: 10.253.242.1
