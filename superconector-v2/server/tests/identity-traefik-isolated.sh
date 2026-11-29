@@ -74,7 +74,7 @@ made=1
 docker run -d --pull never --name "$ng" --label vitrine.probe=identity-route --label traefik.enable=false --network "$net" --ip 10.253.242.3 -v "$tmp/default.conf:/etc/nginx/conf.d/default.conf:ro" "$ngimage" >/dev/null
 docker exec "$ng" nginx -t
 start_traefik(){
-  docker run -d --pull never --name "$tr" --label vitrine.probe=identity-route --label traefik.enable=false --network "$net" --ip 10.253.242.2 -v "$tmp/dynamic.yml:/probe.yml:ro" "$image" --entrypoints.probe.address=:8080 --providers.file.filename=/probe.yml --log.level=DEBUG >/dev/null
+  docker run -d --pull never --name "$tr" --label vitrine.probe=identity-route --label traefik.enable=false --network "$net" --ip 10.253.242.2 -v "$tmp/dynamic.yml:/probe.yml:ro" "$image" --entrypoints.probe.address=:8080 --providers.file.filename=/probe.yml --providers.file.watch=false --global.checknewversion=false --log.level=DEBUG >/dev/null
 }
 probe(){
   local url=$1 expected=$2 output
