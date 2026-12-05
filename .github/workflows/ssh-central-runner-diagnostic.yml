@@ -1,0 +1,23 @@
+name: SSH CENTRAL runner diagnostic
+on:
+  push:
+    branches: [diagnostic/ssh-central-runner-20261204]
+    paths: ['.github/workflows/ssh-central-runner-diagnostic.yml']
+permissions: {}
+jobs:
+  diagnose:
+    runs-on: [self-hosted, Linux, X64]
+    timeout-minutes: 3
+    steps:
+      - name: Read-only runner inventory
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(hostname -s)" = vps-15620213
+          printf 'runner=%s\n' "$RUNNER_NAME"
+          printf 'user=%s\n' "$(id -un)"
+          test "$RUNNER_NAME" = vps-15620213
+          getent passwd superv2runner | cut -d: -f1,3,4 || true
+          systemctl list-unit-files 'actions.runner.*.service' --no-pager --no-legend
+          systemctl list-units 'actions.runner.*.service' --all --no-pager --no-legend
+          printf 'SSH_CENTRAL_DIAGNOSTIC_COMPLETE\n'
