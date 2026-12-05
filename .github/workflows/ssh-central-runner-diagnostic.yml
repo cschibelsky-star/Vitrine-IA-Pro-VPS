@@ -5,11 +5,11 @@ on:
     paths: ['.github/workflows/ssh-central-runner-diagnostic.yml']
 permissions: {}
 jobs:
-  diagnose:
+  recover:
     runs-on: [self-hosted, Linux, X64]
     timeout-minutes: 3
     steps:
-      - name: Verify dedicated runner service and existing authorization
+      - name: Verify identity and authorized idempotent start
         shell: bash
         run: |
           set -euo pipefail
@@ -17,12 +17,32 @@ jobs:
           test "$RUNNER_NAME" = vps-15620213
           test "$(id -un)" = super-ssh
           unit=actions.runner.cschibelsky-star-Vitrine-IA-Pro-VPS.super-v2-hml.service
-          systemctl show "$unit" --property=LoadState,ActiveState,SubState,UnitFileState,User,Result,ExecMainStatus,ActiveExitTimestamp,InactiveEnterTimestamp --no-pager
-          test "$(systemctl show "$unit" -p LoadState --value)" = loaded
           test "$(systemctl show "$unit" -p User --value)" = superv2runner
-          if command -v sudo >/dev/null && sudo -n -l /usr/bin/systemctl start "$unit" >/dev/null 2>&1; then
-            echo DEDICATED_RUNNER_START_AUTHORIZED
-          else
-            echo DEDICATED_RUNNER_START_AUTHORIZATION_NOT_CONFIRMED
-          fi
-          echo SSH_CENTRAL_PREFLIGHT_COMPLETE
+          systemctl is-active "$unit"
+          sudo -n /usr/bin/systemctl start "$unit"
+          systemctl is-active "$unit"
+          systemctl --no-pager show "$unit" -p User -p ActiveState -p SubState -p Restart
+          echo SSH_CENTRAL_006_START_OK
+  proof:
+    needs: recover
+    runs-on: super-v2-hml
+    timeout-minutes: 3
+    steps:
+      - name: Verify runner identity and isolation
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(id -un)" = superv2runner
+          python3 - <<'PY'
+          import os, socket
+          for path in ['/srv/projects', '/opt/super-v2-identity', '/run/super-v2-host']:
+              assert not os.access(path, os.R_OK | os.X_OK), path
+          with socket.socket(socket.AF_UNIX) as s:
+              try:
+                  s.connect('/run/docker.sock')
+              except OSError:
+                  pass
+              else:
+                  raise RuntimeError('Docker accessible')
+          print('SUPER_V2_REMOTE_RUNNER_PROOF_OK')
+          PY
