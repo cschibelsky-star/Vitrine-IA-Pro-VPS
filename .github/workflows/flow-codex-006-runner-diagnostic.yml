@@ -1,0 +1,69 @@
+name: FLOW-CODEX-006 runner diagnostic
+
+on:
+  push:
+    branches: [diagnostic/flow-codex-006-runner]
+    paths: ['.github/workflows/flow-codex-006-runner-diagnostic.yml']
+
+permissions: {}
+
+concurrency:
+  group: flow-codex-006-runner-diagnostic
+  cancel-in-progress: false
+
+jobs:
+  diagnose:
+    runs-on: [self-hosted, Linux, X64]
+    timeout-minutes: 3
+    steps:
+      - name: Verify identity and collect read-only capabilities
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "${RUNNER_NAME:-}" == vps-15620213 ]]
+          [[ "$(hostname -s)" == vps-15620213 ]]
+          [[ "$(id -un)" == super-ssh && "$(id -u)" != 0 ]]
+          command -v timeout >/dev/null
+
+          report() {
+            printf '%s=%s\n' "$1" "$2"
+          }
+          probe() {
+            local name="$1" pattern="$2" value
+            shift 2
+            if value=$(timeout 10s env -i PATH="$PATH" HOME=/nonexistent CODEX_HOME=/nonexistent "$@" 2>/dev/null); then
+              if [[ "$value" =~ $pattern ]]; then
+                report "$name" "$value"
+              else
+                report "$name" unexpected_output
+              fi
+            else
+              report "$name" unavailable_or_denied
+            fi
+          }
+
+          report runner "$RUNNER_NAME"
+          report user super-ssh
+          report root no
+          probe git_version '^git version [0-9][0-9A-Za-z.+-]*$' git --version
+          probe node_version '^v[0-9][0-9A-Za-z.+-]*$' node --version
+          probe python_version '^Python [0-9][0-9A-Za-z.+-]*$' python3 --version
+          probe codex_version '^codex-cli [0-9][0-9A-Za-z.+-]*$' codex --version
+          probe docker_client '^Docker version [0-9][0-9A-Za-z.+-]*, build [0-9A-Za-z.+-]+$' docker --version
+          probe compose_version '^Docker Compose version v?[0-9][0-9A-Za-z.+-]*$' docker compose version
+
+          if [[ -S /var/run/docker.sock ]]; then
+            report local_docker_socket present
+            if [[ -r /var/run/docker.sock && -w /var/run/docker.sock ]]; then
+              report socket_file_access read_write
+            else
+              report socket_file_access restricted
+            fi
+            probe docker_server '^[0-9][0-9A-Za-z.+-]*$' \
+              docker --host unix:///var/run/docker.sock version --format '{{.Server.Version}}'
+          else
+            report local_docker_socket absent
+            report docker_server not_tested
+          fi
+
+          report diagnostic complete
