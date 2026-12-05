@@ -9,15 +9,20 @@ jobs:
     runs-on: [self-hosted, Linux, X64]
     timeout-minutes: 3
     steps:
-      - name: Read-only runner inventory
+      - name: Verify dedicated runner service and existing authorization
         shell: bash
         run: |
           set -euo pipefail
           test "$(hostname -s)" = vps-15620213
-          printf 'runner=%s\n' "$RUNNER_NAME"
-          printf 'user=%s\n' "$(id -un)"
           test "$RUNNER_NAME" = vps-15620213
-          getent passwd superv2runner | cut -d: -f1,3,4 || true
-          systemctl list-unit-files 'actions.runner.*.service' --no-pager --no-legend
-          systemctl list-units 'actions.runner.*.service' --all --no-pager --no-legend
-          printf 'SSH_CENTRAL_DIAGNOSTIC_COMPLETE\n'
+          test "$(id -un)" = super-ssh
+          unit=actions.runner.cschibelsky-star-Vitrine-IA-Pro-VPS.super-v2-hml.service
+          systemctl show "$unit" --property=LoadState,ActiveState,SubState,UnitFileState,User,Result,ExecMainStatus,ActiveExitTimestamp,InactiveEnterTimestamp --no-pager
+          test "$(systemctl show "$unit" -p LoadState --value)" = loaded
+          test "$(systemctl show "$unit" -p User --value)" = superv2runner
+          if command -v sudo >/dev/null && sudo -n -l /usr/bin/systemctl start "$unit" >/dev/null 2>&1; then
+            echo DEDICATED_RUNNER_START_AUTHORIZED
+          else
+            echo DEDICATED_RUNNER_START_AUTHORIZATION_NOT_CONFIRMED
+          fi
+          echo SSH_CENTRAL_PREFLIGHT_COMPLETE
